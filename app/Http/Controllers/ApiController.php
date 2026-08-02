@@ -75,7 +75,7 @@ class ApiController extends Controller
 
             $this->SendMobileOTP($user->id ?? 0, $mobile);
 
-            $user_detail = $user ? CommonController::getUserDetail($user->id) : null;
+            $user_detail = $user ? CommonController::getUserDetail($user->id) : CommonController::emptyUserDetail($mobile);
 
             return response()->json([
                 'status'  => 1,
@@ -144,7 +144,7 @@ class ApiController extends Controller
 
             $this->SendMobileOTP($user->id ?? 0, $mobile);
 
-            $user_detail = $user ? CommonController::getUserDetail($user->id) : null;
+            $user_detail = $user ? CommonController::getUserDetail($user->id) : CommonController::emptyUserDetail($mobile);
 
             return response()->json([
                 'status'  => 1,

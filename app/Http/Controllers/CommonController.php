@@ -70,4 +70,31 @@ class CommonController extends Controller
 
         return $user;
     }
+
+    /**
+     * Same shape as getUserDetail(), for callers (Login/ResendOtp) that need
+     * to respond before an account exists — e.g. first-time signup, where
+     * the row is only created later in VerifyOtp.
+     */
+    public static function emptyUserDetail($mobile = null)
+    {
+        return (object) [
+            'id'               => null,
+            'full_name'        => null,
+            'business_name'    => null,
+            'business_type_id' => [],
+            'email'            => null,
+            'mobile'           => $mobile,
+            'user_type'        => null,
+            'user_image'       => url('public/images/avatar/avatar.png'),
+            'otp_verify'       => null,
+            'step'             => null,
+            'device_type'      => null,
+            'auth_token'       => null,
+            'token_expired_at' => null,
+            'created_at'       => null,
+            'updated_at'       => null,
+            'business_types'   => [],
+        ];
+    }
 }
