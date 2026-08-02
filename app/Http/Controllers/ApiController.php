@@ -246,8 +246,8 @@ class ApiController extends Controller
                     'user_type'   => 'USER',
                     'otp_verify'  => 'NOT_VERIFIED',
                     'step'        => 0,
-                    'device_type' => $signupOtp->device_type,
-                    'fcm_token'   => $signupOtp->fcm_token,
+                    'device_type' => $signupOtp->device_type ?? null,
+                    'fcm_token'   => $signupOtp->fcm_token ?? null,
                     'created_at'  => now(),
                     'updated_at'  => now(),
                 ]);
