@@ -12,8 +12,9 @@ class CommonController extends Controller
      * Fixed for the `accountant` users table:
      * - Removed joins/columns that don't exist on this table
      *   (business_documents, mobile_country / emergency_country, driver_type).
-     * - user_auth_token is intentionally NOT selected — it should never be
-     *   echoed back in an API response.
+     * - user_auth_token is selected and re-exposed as `auth_token` since
+     *   clients (e.g. VerifyOtp/login) rely on this payload to obtain the
+     *   token issued at login.
      * - business_type_id is stored as a JSON array on `users` (multi-select),
      *   decoded here and resolved to names via `business_type`.
      */
@@ -33,6 +34,8 @@ class CommonController extends Controller
                 'otp_verify',
                 'step',
                 'device_type',
+                'user_auth_token',
+                'token_expired_at',
                 'created_at',
                 'updated_at'
             )
@@ -41,6 +44,10 @@ class CommonController extends Controller
         if (!$user) {
             return null;
         }
+
+        // Re-expose under a clearer public name; drop the raw column.
+        $user->auth_token = $user->user_auth_token;
+        unset($user->user_auth_token);
 
         // Profile image URL
         $user->user_image = !empty($user->user_image)
