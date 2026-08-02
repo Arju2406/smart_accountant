@@ -57,10 +57,15 @@ class ApiController extends Controller
             $mobile = trim($request->mobile);
 
             $validator = Validator::make($request->all(), [
-                'mobile' => 'required|digits_between:8,15'
+                'mobile'      => 'required|digits_between:8,15',
+                'device_type' => 'required|in:ANDROID,IOS,WEBSITE',
+                'fcm_id'      => 'required'
             ], [
                 'mobile.required'       => 'Enter your mobile number.',
-                'mobile.digits_between' => 'Mobile number must be between 8 and 15 digits.'
+                'mobile.digits_between' => 'Mobile number must be between 8 and 15 digits.',
+                'device_type.required'  => 'Device type is required.',
+                'device_type.in'        => 'Device type must be ANDROID, IOS or WEBSITE.',
+                'fcm_id.required'       => 'FCM id is required.'
             ]);
 
             if ($validator->fails()) {
@@ -73,7 +78,16 @@ class ApiController extends Controller
 
             $user = DB::table('users')->where('mobile', $mobile)->first();
 
-            $this->SendMobileOTP($user->id ?? 0, $mobile);
+            if ($user) {
+                // Existing account — persist device/push info right away.
+                DB::table('users')->where('id', $user->id)->update([
+                    'device_type' => $request->device_type,
+                    'fcm_token'   => $request->fcm_id,
+                    'updated_at'  => now(),
+                ]);
+            }
+
+            $this->SendMobileOTP($user->id ?? 0, $mobile, $request->device_type, $request->fcm_id);
 
             $user_detail = $user ? CommonController::getUserDetail($user->id) : CommonController::emptyUserDetail($mobile);
 
@@ -93,7 +107,7 @@ class ApiController extends Controller
         }
     }
 
-    public function SendMobileOTP($user_id, $mobile)
+    public function SendMobileOTP($user_id, $mobile, $device_type = null, $fcm_id = null)
     {
         $date = now();
 
@@ -109,13 +123,19 @@ class ApiController extends Controller
 
         } else {
 
+            // Resend calls don't pass device_type/fcm_id — keep whatever
+            // Login originally stored instead of wiping it on delete+insert.
+            $existing = DB::table('signupotp')->where('mobile', $mobile)->first();
+
             DB::table('signupotp')->where('mobile', $mobile)->delete();
 
             DB::table('signupotp')->insert([
-                'mobile'     => $mobile,
-                'otp'        => $otp,
-                'created_at' => $date,
-                'updated_at' => $date,
+                'mobile'      => $mobile,
+                'otp'         => $otp,
+                'device_type' => $device_type ?? ($existing->device_type ?? null),
+                'fcm_token'   => $fcm_id ?? ($existing->fcm_token ?? null),
+                'created_at'  => $date,
+                'updated_at'  => $date,
             ]);
         }
     }
@@ -167,22 +187,21 @@ class ApiController extends Controller
         try {
 
             $validator = Validator::make($request->all(), [
-                'mobile'      => 'required|digits_between:8,15',
+                'mobile' => 'required|digits_between:8,15',
                 // dev OTP "123456" is 6 digits — keep in sync with SendMobileOTP.
-                'otp'         => 'required|digits:6',
-                'device_type' => 'required|in:ANDROID,IOS,WEBSITE'
+                'otp'    => 'required|digits:6'
             ], [
                 'mobile.required'       => 'Enter your mobile number.',
                 'mobile.digits_between' => 'Mobile number must be between 8 and 15 digits.',
                 'otp.required'          => 'Enter OTP.',
-                'otp.digits'            => 'OTP must be 6 digits.',
-                'device_type.in'        => 'Device type must be ANDROID, IOS or WEBSITE.'
+                'otp.digits'            => 'OTP must be 6 digits.'
             ]);
 
             if ($validator->fails()) {
                 return response()->json([
                     'status'  => 0,
-                    'message' => $validator->errors()->first()
+                    'message' => $validator->errors()->first(),
+                    'data'    => null
                 ]);
             }
 
@@ -197,7 +216,8 @@ class ApiController extends Controller
                 if ($user->otp_no != $otp) {
                     return response()->json([
                         'status'  => 0,
-                        'message' => 'Invalid OTP'
+                        'message' => 'Invalid OTP',
+                        'data'    => CommonController::emptyUserDetail($mobile)
                     ]);
                 }
 
@@ -214,16 +234,20 @@ class ApiController extends Controller
                 if (!$signupOtp) {
                     return response()->json([
                         'status'  => 0,
-                        'message' => 'Invalid OTP'
+                        'message' => 'Invalid OTP',
+                        'data'    => CommonController::emptyUserDetail($mobile)
                     ]);
                 }
 
+                // device_type / fcm_id were collected in Login and stored on
+                // this signupotp row since no users row existed yet.
                 $user_id = DB::table('users')->insertGetId([
                     'mobile'      => $mobile,
                     'user_type'   => 'USER',
                     'otp_verify'  => 'NOT_VERIFIED',
                     'step'        => 0,
-                    'device_type' => $request->device_type,
+                    'device_type' => $signupOtp->device_type,
+                    'fcm_token'   => $signupOtp->fcm_token,
                     'created_at'  => now(),
                     'updated_at'  => now(),
                 ]);
@@ -238,7 +262,6 @@ class ApiController extends Controller
             $updateData = [
                 'otp_no'           => null,
                 'otp_verify'       => 'VERIFIED',
-                'device_type'      => $request->device_type,
                 'user_auth_token'  => $token,
                 'token_expired_at' => $expiry,
                 'updated_at'       => now(),
@@ -262,7 +285,8 @@ class ApiController extends Controller
 
             return response()->json([
                 'status'  => 0,
-                'message' => $th->getMessage()
+                'message' => $th->getMessage(),
+                'data'    => null
             ]);
         }
     }
